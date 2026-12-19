@@ -1,7 +1,7 @@
 "use strict";
 
 /* ===== Constants ===== */
-const APP_VERSION = "1.20";
+const APP_VERSION = "1.21";
 /* Version guard: index.html and app.js must be the same release. If an old cached index.html is paired with this app.js, purge caches and reload once. */
 (function () {
   try {
@@ -93,7 +93,7 @@ let recoveryMode = false;
 let rawCorrupt = null;
 let rates = { base: BASE, rates: { ...BUILTIN_RATES }, real: {}, date: BUILTIN_DATE, source: "builtin", fetchedAt: 0 };
 const ui = { tab: "home", pages: [], assetId: null, assetFilter: "all", propView: "active", propOpen: {}, homeMonth: null, detailsMonth: null, statsMonth: null, homeScope: "month", statsScope: "month", view: "list", type: "all",
-  search: "", from: "", to: "", fCat: "", fTag: "", catFilter: "expense", catEdit: false, homeEdit: false, ruleFilter: "active" };
+  search: "", from: "", to: "", fCat: "", fTag: "", fPhoto: "", catFilter: "expense", catEdit: false, homeEdit: false, ruleFilter: "active" };
 
 function defaultSettings() {
   return { defaultCurrencyId: "cur-sgd", dateFormat: "DD/MM/YYYY", timeFormat: "24", appearanceMode: "system", skinColor: "classic", themeColor: "#3478F6",
@@ -682,7 +682,8 @@ function renderHome() {
 function filteredRecords(ignoreType) {
   let list = shownRecords(); const rangeOk = !(ui.from && ui.to && ui.from > ui.to);
   if ((ui.from || ui.to) && rangeOk) list = list.filter((r) => (!ui.from || r.date >= ui.from) && (!ui.to || r.date <= ui.to));
-  else if (!ui.search.trim() && !ui.fCat && !ui.fTag && ui.type === "all") list = periodRecords("month", ui.detailsMonth, list); /* search / category / type filters look through all records unless a date range is set */ /* searching looks through all records unless a date range is set */
+  else if (!ui.search.trim() && !ui.fCat && !ui.fTag && !ui.fPhoto && ui.type === "all") list = periodRecords("month", ui.detailsMonth, list); /* search / category / type filters look through all records unless a date range is set */ /* searching looks through all records unless a date range is set */
+  if (ui.fPhoto) list = list.filter((r) => (ui.fPhoto === "with") === !!r.photo);
   if (ui.fCat) list = list.filter((r) => r.categoryId === ui.fCat);
   if (ui.fTag) list = list.filter((r) => r.tagId === ui.fTag || (!r.tagId && r.tag === (catOf(ui.fCat)?.tags.find((t) => t.id === ui.fTag)?.name)));
   const q = ui.search.trim().toLowerCase();
@@ -710,12 +711,12 @@ function recordRow(r) {
   btns.push(`<button type="button" class="swipe-btn copy" data-action="rec-copy" data-id="${esc(r.id)}">Copy</button>`, `<button type="button" class="swipe-btn delete" data-action="rec-delete" data-id="${esc(r.id)}">Delete</button>`);
   const bd = repeatBadge(r), head = r.categoryNameSnapshot + (r.tagNameSnapshot ? " - " + r.tagNameSnapshot : "");
   return `<div class="swipe-container"><div class="swipe-actions">${btns.join("")}</div><div class="swipe-content" data-action="open-detail" data-id="${esc(r.id)}">` +
-    `<span class="record-icon" style="background:${col}33">${esc(cat?.icon || "🏷️")}</span><div class="record-main"><div class="record-title"><span class="t-text">${esc(head)}</span>${bd ? `<span class="flag-badge ${bd.c}">${esc(bd.t)}</span>` : ""}</div>` +
+    `<span class="record-icon" style="background:${col}33">${esc(cat?.icon || "🏷️")}</span><div class="record-main"><div class="record-title"><span class="t-text">${esc(head)}</span>${r.photo ? `<span class="clip-ico" aria-label="Has attachment">📎</span>` : ""}${bd ? `<span class="flag-badge ${bd.c}">${esc(bd.t)}</span>` : ""}</div>` +
     `<div class="record-subtitle">${r.note ? esc(r.note) + " · " : ""}${esc(fmtTime(r.time))}</div></div>` +
     `<div class="record-side"><span class="record-amount ${cls}">${isHiddenInc(r) ? MASK : sign + esc(foreign ? fmtBase(b) : fmtRec(r))}</span>${isHiddenInc(r) ? "" : conv}</div></div></div>`;
 }
 function renderDetails() {
-  const mo = ui.detailsMonth, hide = state.settings.hideIncome; $("detailsLabel").textContent = (ui.search.trim() || ui.fCat || ui.fTag || ui.type !== "all") && !(ui.from || ui.to) ? "All records" : monthLabel(mo.y, mo.m); eyeSync();
+  const mo = ui.detailsMonth, hide = state.settings.hideIncome; $("detailsLabel").textContent = (ui.search.trim() || ui.fCat || ui.fTag || ui.fPhoto || ui.type !== "all") && !(ui.from || ui.to) ? "All records" : monthLabel(mo.y, mo.m); eyeSync();
   setSeg("viewSeg", "view", ui.view); $("calendarView").classList.toggle("hidden", ui.view !== "calendar"); $("listView").classList.toggle("hidden", ui.view !== "list");
   const s = sumRecords(ui.view === "calendar" ? periodRecords("month", mo) : filteredRecords(true));
   $("monthIncome").textContent = hide ? MASK : fmtBase(s.inc); $("monthExpense").textContent = fmtBase(s.net);
@@ -727,7 +728,8 @@ function renderDetails() {
   $("filterFromBtn").textContent = ui.from ? fmtDate(ui.from) : "Any"; $("filterToBtn").textContent = ui.to ? fmtDate(ui.to) : "Any";
   const bad = ui.from && ui.to && ui.from > ui.to; $("filterError").classList.toggle("hidden", !bad); if (bad) $("filterError").textContent = "From date must not be after To date.";
   document.querySelectorAll("#typeChips .chip").forEach((c) => c.classList.toggle("active", c.dataset.type === ui.type));
-  $("filterToggleBtn").textContent = ui.from || ui.to || ui.fCat || ui.fTag ? "Filter •" : "Filter";
+  $("filterPhoto").value = ui.fPhoto;
+  $("filterToggleBtn").textContent = ui.from || ui.to || ui.fCat || ui.fTag || ui.fPhoto ? "Filter •" : "Filter";
   const list = filteredRecords(false).sort((a, b) => (a.date === b.date ? (a.time < b.time ? 1 : -1) : a.date < b.date ? 1 : -1));
   let h = "", last = "";
   list.forEach((r) => { if (r.date !== last) { last = r.date; h += `<div class="record-day-heading" data-day="${esc(r.date)}">${esc(fmtDate(r.date))}</div>`; } h += recordRow(r); });
@@ -1145,6 +1147,33 @@ function applyRuleScope(scope) {
   fm.pending = null; closeDlg("scopeDialog"); closeDlg("formDialog"); runReconcile(); renderAll(); toast("Recurring updated");
 }
 
+/* ===== Photo viewer: full screen, pinch / double-tap zoom, drag, save or share ===== */
+const pv = { src: "", s: 1, x: 0, y: 0, pts: new Map(), d0: 0, s0: 1, last: 0 };
+function pvApply() { const im = $("pvImg"); if (pv.s <= 1.001) { pv.s = 1; pv.x = pv.y = 0; } im.style.transform = `translate(${pv.x}px, ${pv.y}px) scale(${pv.s})`; }
+function viewPhoto(src) {
+  if (!src || !src.startsWith("data:image/")) return;
+  pv.src = src; pv.s = 1; pv.x = pv.y = 0; pv.pts.clear(); $("pvImg").src = src; pvApply(); openDlg("photoViewer");
+}
+function wirePhotoViewer() {
+  const st = $("pvStage"), dist = () => { const p = [...pv.pts.values()]; return Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y); };
+  st.addEventListener("pointerdown", (e) => { st.setPointerCapture(e.pointerId); pv.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pv.pts.size === 2) { pv.d0 = dist(); pv.s0 = pv.s; }
+    else if (pv.pts.size === 1) { const t = Date.now(); if (t - pv.last < 300) { pv.s = pv.s > 1.01 ? 1 : 2.5; pv.x = pv.y = 0; pvApply(); } pv.last = t; } });
+  st.addEventListener("pointermove", (e) => { const p = pv.pts.get(e.pointerId); if (!p) return;
+    if (pv.pts.size === 2) { p.x = e.clientX; p.y = e.clientY; pv.s = Math.min(6, Math.max(1, pv.s0 * dist() / (pv.d0 || 1))); pvApply(); }
+    else if (pv.s > 1) { pv.x += e.clientX - p.x; pv.y += e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; pvApply(); } });
+  const up = (e) => { pv.pts.delete(e.pointerId); if (pv.pts.size === 1) { const p = [...pv.pts.values()][0]; p.x = p.x; } };
+  st.addEventListener("pointerup", up); st.addEventListener("pointercancel", up);
+  st.addEventListener("wheel", (e) => { e.preventDefault(); pv.s = Math.min(6, Math.max(1, pv.s * (e.deltaY < 0 ? 1.15 : 0.87))); pvApply(); }, { passive: false });
+}
+async function savePhoto() {
+  try {
+    const blob = await (await fetch(pv.src)).blob(), ext = ((blob.type.split("/")[1] || "jpg").replace("jpeg", "jpg")), file = new File([blob], `my-ledger-photo.${ext}`, { type: blob.type });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  } catch (e) { if (e && e.name === "AbortError") return; toast("Could not save the photo"); }
+}
+
 /* ===== Detail / delete ===== */
 function openDetail(id) {
   const r = state.records.find((x) => x.id === id); if (!r) return; const b = baseOf(r), cat = catOf(r.categoryId), bd = repeatBadge(r);
@@ -1156,7 +1185,7 @@ function openDetail(id) {
     (bd && !r.isRefund ? row("Repeat", bd.t) : "") + (rf.length ? row("Refunded", symOf(r.currencyCode) + fmtNum(rf.reduce((s, x) => s + x.amount, 0))) : "") + `</div>`;
   const link = (l, x) => `<button type="button" class="row" data-action="rec-open" data-id="${esc(x.id)}"><span class="row-label">${esc(l)}</span><span class="row-value">${esc(fmtRec(x) + " · " + fmtDate(x.date))} ›</span></button>`;
   if (orig || rf.length) h += `<div class="group inset">${orig ? link(r.isReimb ? "Reimbursed (view original)" : "Refund of (view original)", orig) : ""}${rf.map((x) => link(x.isReimb ? "Reimbursement" : "Refund", x)).join("")}</div>`;
-  if (r.photo && r.photo.startsWith("data:image/")) h += `<div class="form-field"><img src="${esc(r.photo)}" alt="Attachment" style="max-width:100%;border-radius:10px"></div>`;
+  if (r.photo && r.photo.startsWith("data:image/")) h += `<div class="group inset"><button type="button" class="photo-row" data-action="photo-view" data-id="${esc(r.id)}"><img class="photo-thumb" src="${esc(r.photo)}" alt="Attachment"><span class="photo-row-text"><b>Attachment</b><small>Tap to view full screen</small></span><span class="chev">›</span></button></div>`;
   h += `<div class="dialog-actions" style="flex-wrap:wrap"><button type="button" class="button button-secondary" data-action="rec-edit" data-id="${esc(r.id)}">Edit</button>` +
     (r.type === "expense" && !r.isRefund ? `<button type="button" class="button button-secondary" data-action="rec-refund" data-id="${esc(r.id)}">Payback</button>` : "") +
     `<button type="button" class="button button-secondary" data-action="rec-copy" data-id="${esc(r.id)}">Copy</button><button type="button" class="button button-danger" data-action="rec-delete" data-id="${esc(r.id)}">Delete</button></div>`;
@@ -1363,7 +1392,9 @@ const A = {
   "edit-budget": () => { if (ui.statsScope !== "month") return toast("Edit the budget in Month view"); const i = $("budgetInput"); i.value = state.settings.monthlyBudget || ""; $("budgetTotal").classList.add("hidden"); i.classList.remove("hidden"); i.focus(); },
   "cal-day": (el) => jumpToDay(el.dataset.date),
   "toggle-filter": (el) => { const p = $("filterPanel"); p.classList.toggle("hidden"); el.setAttribute("aria-expanded", String(!p.classList.contains("hidden"))); },
-  "clear-filter": () => { ui.from = ui.to = ui.fCat = ui.fTag = ""; renderAll(); },
+  "clear-filter": () => { ui.from = ui.to = ui.fCat = ui.fTag = ui.fPhoto = ""; renderAll(); },
+  "photo-view": (el) => { const r = el.dataset.id ? state.records.find((x) => x.id === el.dataset.id) : null; viewPhoto(r ? r.photo : fm.photo); },
+  "photo-save": () => savePhoto(), "photo-close": () => closeDlg("photoViewer"),
   "pick-date": (el) => {
     const t = el.dataset.target;
     if (t === "form") { if (fm.mode === "rule" && fm.ex && (fm.ex.generatedMonths || []).length) return toast("Start date is locked once records exist."); openDatePicker({ value: fm.date, time: fm.mode === "record" ? fm.time : undefined, title: fm.mode === "rule" ? "Start date" : "Date & time", onSelect: (d, tm) => { fm.date = d; if (tm) fm.time = tm; renderForm(); } }); }
@@ -1536,6 +1567,8 @@ function wire() {
   $("searchInput").addEventListener("input", (e) => { ui.search = e.target.value; renderDetails(); });
   $("filterCategory").addEventListener("change", (e) => { ui.fCat = e.target.value; ui.fTag = ""; renderDetails(); });
   $("filterTag").addEventListener("change", (e) => { ui.fTag = e.target.value; renderDetails(); });
+  $("filterPhoto").addEventListener("change", (e) => { ui.fPhoto = e.target.value; renderDetails(); });
+  wirePhotoViewer();
   $("appearanceMode").addEventListener("change", (e) => setSetting("appearanceMode", e.target.value === "auto" ? "system" : e.target.value));
   $("fontSizeSelect").addEventListener("change", (e) => setSetting("fontSize", e.target.value));
   $("fontFormatSelect").addEventListener("change", (e) => setSetting("fontFormat", e.target.value));

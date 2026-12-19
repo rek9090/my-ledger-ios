@@ -325,3 +325,15 @@ button, input, select, textarea { font-family: inherit; font-variant-numeric: in
 
 @supports (-webkit-touch-callout: none) { input, select, textarea { font-size: 16px !important; } }
 .asset-head{display:flex;align-items:center;gap:10px;padding:12px 14px;margin-bottom:10px}.asset-head .a-main{flex:1;min-width:0}.asset-head .a-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.asset-edit-btn{border:1px solid rgba(52,120,246,.35);background:rgba(52,120,246,.1);color:var(--accent,#3478F6);font-size:15px;border-radius:14px;padding:5px 14px;cursor:pointer}
+.clip-ico{font-size:12px;margin-left:5px;opacity:.7;flex:none}
+.photo-row{display:flex;align-items:center;gap:12px;width:100%;padding:10px 14px;background:transparent;border:0;text-align:left;color:inherit;cursor:pointer}
+.photo-thumb{width:72px;height:72px;object-fit:cover;border-radius:10px;flex:none}
+.photo-row-text{flex:1;display:flex;flex-direction:column;font-size:15px}.photo-row-text small{color:var(--muted);font-size:12px;margin-top:3px}
+.photo-preview{width:72px;height:72px;object-fit:cover;cursor:pointer}
+.photo-dialog{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000;color:#fff;overflow:hidden}
+.photo-dialog:not([open]){display:none}
+.pv-stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;touch-action:none;overflow:hidden}
+.pv-stage img{max-width:100%;max-height:100%;object-fit:contain;transform-origin:center center;user-select:none;-webkit-user-drag:none;will-change:transform}
+.pv-close{position:absolute;left:16px;top:calc(var(--sat,0px) + 14px);width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.22);color:#fff;font-size:18px}
+.pv-save{position:absolute;right:16px;bottom:calc(var(--sab,0px) + 28px);border:0;border-radius:22px;padding:11px 20px;background:rgba(255,255,255,.22);color:#fff;font-size:15px;font-weight:600}
+.pv-hint{position:absolute;left:0;right:0;bottom:calc(var(--sab,0px) + 8px);text-align:center;color:#aaa;font-size:11px;pointer-events:none}
