@@ -337,3 +337,13 @@ button, input, select, textarea { font-family: inherit; font-variant-numeric: in
 .pv-close{position:absolute;left:16px;top:calc(var(--sat,0px) + 14px);width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.22);color:#fff;font-size:18px}
 .pv-save{position:absolute;right:16px;bottom:calc(var(--sab,0px) + 28px);border:0;border-radius:22px;padding:11px 20px;background:rgba(255,255,255,.22);color:#fff;font-size:15px;font-weight:600}
 .pv-hint{position:absolute;left:0;right:0;bottom:calc(var(--sab,0px) + 8px);text-align:center;color:#aaa;font-size:11px;pointer-events:none}
+
+.swipe-btn.move{background:#f59e0b}
+.swipe-btn.locked{background:#9ca3af!important;opacity:.95}
+.head-actions{display:flex;gap:16px;align-items:center}
+.undo-bar{position:fixed;left:12px;right:12px;bottom:calc(var(--tabbar-h) + var(--sab) + 20px);display:flex;align-items:center;gap:14px;background:#2c2c2e;color:#fff;padding:12px 14px;border-radius:14px;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.3);z-index:9999;opacity:0;transform:translateY(16px);pointer-events:none;transition:.25s}
+.undo-bar.show{opacity:1;transform:none;pointer-events:auto}
+.undo-bar span{flex:1;min-width:0;overflow-wrap:anywhere}
+.undo-bar button{background:none;border:0;color:#6ea8ff;font-weight:700;font-size:15px;padding:4px 2px}
+.undo-bar button[data-action="undo-close"]{color:#aaa;font-weight:500}
+dialog .undo-bar{position:absolute;bottom:16px}
