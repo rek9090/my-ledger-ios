@@ -347,3 +347,25 @@ button, input, select, textarea { font-family: inherit; font-variant-numeric: in
 .undo-bar button{background:none;border:0;color:#6ea8ff;font-weight:700;font-size:15px;padding:4px 2px}
 .undo-bar button[data-action="undo-close"]{color:#aaa;font-weight:500}
 dialog .undo-bar{position:absolute;bottom:16px}
+
+/* v1.23 Property: ownership, purchase, purpose, sell */
+.own-line{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:600;margin-top:2px}
+.own-line i{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none}
+.own-line.ok{color:#16a34a}.own-line.ok i{background:#16a34a}
+.own-line.sold{color:#dc2626}.own-line.sold i{background:#dc2626}
+.plus-btn{width:34px;height:34px;border-radius:50%;background:var(--accent,#3478F6);color:#fff;border:0;font-size:22px;line-height:1;cursor:pointer}
+.pcard{padding:12px 14px;margin-bottom:10px;font-size:var(--fs-3,14px)}
+.pcard .l{display:flex;justify-content:space-between;gap:10px;padding:3px 0}.pcard .l span:first-child{color:var(--muted,#8e8e93)}
+.pcard .pos,.sellbox .pos,.arch-line .pos{color:#16a34a}.pcard .neg,.sellbox .neg,.arch-line .neg{color:#dc2626}
+.pbar{height:8px;border-radius:4px;background:rgba(128,128,128,.25);margin:6px 0 4px;overflow:hidden}.pbar i{display:block;height:100%;background:var(--accent,#3478F6)}
+.pchips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.form-pad .pchips{margin:0}
+.pchip{border:1px solid rgba(128,128,128,.35);background:var(--surface,#fff);color:inherit;border-radius:16px;padding:5px 12px;font-size:13px;cursor:pointer}
+.pchip.on{background:var(--accent,#3478F6);border-color:var(--accent,#3478F6);color:#fff}
+.sell-btn{width:100%;margin-bottom:10px}
+.sellbox{margin:6px 16px 8px;padding:10px 12px;border-radius:12px;background:rgba(128,128,128,.12);font-size:14px}
+.sellbox .l{display:flex;justify-content:space-between;padding:3px 0}.sellbox .l span:first-child{opacity:.65}
+.arch-sum{padding:10px 14px;margin-bottom:10px}
+.arch-line{display:flex;justify-content:space-between;padding:3px 0;font-size:15px}
+.own-grid{display:grid;grid-template-columns:1fr;gap:8px}.own-grid label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted,#8e8e93)}
+.check-row{display:flex;gap:8px;align-items:center;font-size:14px}.check-row input{width:18px;height:18px}

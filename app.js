@@ -1,7 +1,7 @@
 "use strict";
 
 /* ===== Constants ===== */
-const APP_VERSION = "1.22";
+const APP_VERSION = "1.23";
 /* Version guard: index.html and app.js must be the same release. If an old cached index.html is paired with this app.js, purge caches and reload once. */
 (function () {
   try {
@@ -177,13 +177,13 @@ function normalizeState(data) {
   out.assetCatsSeen = [...new Set([...(Array.isArray(data.assetCatsSeen) ? data.assetCatsSeen.map(String) : ["acat-trading", "acat-realestate"]), ...out.assetCats.map((c) => c.id)])];
   ASSET_CATS.forEach((d) => { if (!out.assetCatsSeen.includes(d.id)) { out.assetCats.push(clone(d)); out.assetCatsSeen.push(d.id); } });
   const acids = new Set(out.assetCats.map((c) => c.id));
-  out.assets = (Array.isArray(data.assets) ? data.assets : []).filter((a) => a && a.id && typeof a.name === "string").map((a, i) => ({ ...a, id: String(a.id), name: a.name.slice(0, 30) || "Asset", icon: typeof a.icon === "string" && a.icon ? a.icon.slice(0, 4) : "💼", catId: acids.has(a.catId) ? a.catId : out.assetCats[0].id, order: Number.isFinite(a.order) ? a.order : i, archived: !!a.archived, currency: /^[A-Z]{3}$/.test(a.currency || "") ? a.currency : "" }));
+  out.assets = (Array.isArray(data.assets) ? data.assets : []).filter((a) => a && a.id && typeof a.name === "string").map((a, i) => ({ ...a, id: String(a.id), name: a.name.slice(0, 30) || "Asset", icon: typeof a.icon === "string" && a.icon ? a.icon.slice(0, 4) : "💼", catId: acids.has(a.catId) ? a.catId : out.assetCats[0].id, order: Number.isFinite(a.order) ? a.order : i, archived: !!a.archived, currency: /^[A-Z]{3}$/.test(a.currency || "") ? a.currency : "", owned: isYMD(a.owned) ? a.owned : "", sold: isYMD(a.sold) ? a.sold : "", deprUntil: isYMD(a.deprUntil) ? a.deprUntil : "", price: Math.max(0, toNum(a.price) || 0), residual: Math.max(0, toNum(a.residual) || 0) }));
   const aids = new Set(out.assets.map((a) => a.id)); out.assetRecords = [];
   (Array.isArray(data.assetRecords) ? data.assetRecords : []).forEach((x) => {
     const amt = x ? toNum(x.amount) : null;
     if (!x || !x.id || !aids.has(x.assetId) || !["in", "out", "loss"].includes(x.kind) || amt === null || amt < 0 || !isYMD(x.date)) { out.quarantine.push({ reason: "invalid property record", raw: x }); return; }
     const code = /^[A-Z]{3}$/.test(x.currencyCode || "") ? x.currencyCode : BASE; let b = toNum(x.baseAmount); if (b === null) b = code === BASE ? amt : null;
-    out.assetRecords.push({ ...x, part: x.kind === "out" ? (x.part === "profit" ? "profit" : "principal") : undefined, id: String(x.id), amount: amt, currencyCode: code, baseAmount: b, exchangeRate: toNum(x.exchangeRate), time: /^\d{2}:\d{2}$/.test(x.time || "") ? x.time : "00:00", note: String(x.note ?? "") });
+    out.assetRecords.push({ ...x, part: x.kind === "out" ? (x.part === "profit" ? "profit" : "principal") : undefined, id: String(x.id), amount: amt, currencyCode: code, baseAmount: b, exchangeRate: toNum(x.exchangeRate), time: /^\d{2}:\d{2}$/.test(x.time || "") ? x.time : "00:00", note: String(x.note ?? ""), purpose: PURPOSE_ALL.some((p) => p[0] === x.purpose) ? x.purpose : undefined });
   });
   out.assets.forEach((a) => { if (!a.currency) { const f = out.assetRecords.find((x) => x.assetId === a.id); a.currency = f ? f.currencyCode : BASE; } });
   out.assetRecords.forEach((x) => { const a = out.assets.find((y) => y.id === x.assetId), c = a.currency; if (x.currencyCode !== c && c === BASE && x.baseAmount !== null) { x.amount = round2(x.baseAmount); x.currencyCode = BASE; x.currencySymbol = symOf(BASE); } });
@@ -878,7 +878,7 @@ function renderQuarantine() {
 }
 
 /* ===== Property (assets): Invest / Withdraw (principal or profit) / Loss. Each asset has its own currency; no conversion. Separate from the Ledger and Stats. ===== */
-const ASSET_CATS = [{ id: "acat-trading", name: "Trading", icon: "📈", order: 0, archived: false }, { id: "acat-realestate", name: "Real Estate", icon: "🏠", order: 1, archived: false }, { id: "acat-vehicle", name: "Vehicle", icon: "🚗", order: 2, archived: false }, { id: "acat-savings", name: "Savings / Deposits", icon: "🏦", order: 3, archived: false }];
+const ASSET_CATS = [{ id: "acat-trading", name: "Trading", icon: "📈", order: 0, archived: false }, { id: "acat-realestate", name: "Real Estate", icon: "🏠", order: 1, archived: false, own: true }, { id: "acat-vehicle", name: "Vehicle", icon: "🚗", order: 2, archived: false, own: true }, { id: "acat-savings", name: "Savings / Deposits", icon: "🏦", order: 3, archived: false }];
 const ASSET_ICONS = [["📈", "Trading"], ["🥇", "Gold"], ["💱", "Forex"], ["📊", "Stocks"], ["₿", "Crypto"], ["🛢️", "Oil"], ["🏠", "House"], ["🚗", "Car"], ["🏍️", "Motor"], ["🏢", "Apartment"], ["🏘️", "Property"], ["🏦", "Bank"], ["💵", "Cash"], ["💼", "Other"]];
 const arKey = (a) => a.date + " " + a.time;
 const acode = (a) => (a && /^[A-Z]{3}$/.test(a.currency || "") ? a.currency : BASE);
@@ -886,11 +886,53 @@ const afmt = (code, n) => symOf(code) + fmtNum(n);
 const asg = (code, n) => (Math.abs(n) < 0.005 ? "" : n < 0 ? "−" : "+") + afmt(code, Math.abs(n));
 const plCls = (v) => (v > 0.004 ? "pos" : v < -0.004 ? "neg" : "");
 const assetCat = (a) => state.assetCats.find((c) => c.id === a.catId) || state.assetCats[0];
+const OWN_IDS = new Set(["acat-realestate", "acat-vehicle"]);
+const catOwn = (c) => !!c && (c.own === true || (c.own === undefined && OWN_IDS.has(c.id)));
+const ownable = (a) => catOwn(assetCat(a));
+const PURPOSES = [["deposit", "Deposit"], ["instalment", "Instalment"], ["cashback", "Cashback"], ["fee", "Fee"], ["insurance", "Insurance"], ["other", "Other"]];
+const PURPOSE_ALL = [...PURPOSES, ["settlement", "Settlement"], ["sale", "Sale"]];
+const purposeLabel = (k) => { const p = PURPOSE_ALL.find((x) => x[0] === k); return p ? p[1] : ""; };
+const daysBetween = (f, t) => { const p = parseYMD(f), q = parseYMD(t); return Math.round((Date.UTC(q.y, q.m - 1, q.d) - Date.UTC(p.y, p.m - 1, p.d)) / 864e5); };
+function ymdDiff(from, to) {
+  if (!isYMD(from) || !isYMD(to) || to < from) return { y: 0, m: 0, d: 0 };
+  const a = parseYMD(from), b = parseYMD(to); let y = b.y - a.y, m = b.m - a.m, d = b.d - a.d;
+  if (d < 0) { m--; const pm = b.m === 1 ? 12 : b.m - 1, py = b.m === 1 ? b.y - 1 : b.y; d += dim(py, pm); }
+  if (m < 0) { y--; m += 12; }
+  return { y, m, d };
+}
+const durText = (o) => { const p = []; if (o.y) p.push(o.y + "y"); if (o.y || o.m) p.push(o.m + "m"); p.push(o.d + "d"); return p.join(" "); };
 function assetStats(asset) {
   const recs = state.assetRecords.filter((x) => x.assetId === asset.id).sort((a, b) => (arKey(a) < arKey(b) ? -1 : arKey(a) > arKey(b) ? 1 : 0));
   let inn = 0, outP = 0, outPr = 0, loss = 0;
   recs.forEach((x) => { if (x.kind === "in") inn += x.amount; else if (x.kind === "loss") loss += x.amount; else if (x.part === "profit") outPr += x.amount; else outP += x.amount; });
   return { recs, code: acode(asset), inn, loss, principal: inn - outP - loss, profit: outPr - loss };
+}
+/* Owned since defaults to the first Invest date; Sold on is explicit (Sell button / Edit asset) or, for house/car types, the date of the last record once Principal is back to 0. */
+function assetLife(a, s) {
+  const firstIn = s.recs.find((x) => x.kind === "in");
+  const owned = a.owned || (firstIn ? firstIn.date : "");
+  let sold = a.sold || "";
+  if (!sold && ownable(a) && s.inn > 0 && s.principal <= 0.005 && s.recs.length) sold = s.recs[s.recs.length - 1].date;
+  if (sold && owned && sold < owned) sold = "";
+  return { owned, sold };
+}
+const isSoldAsset = (a) => ownable(a) && !!assetLife(a, assetStats(a)).sold;
+function buyStats(a, s) {
+  const price = a.price || 0; if (!(price > 0)) return null;
+  let paid = 0, cb = 0, extra = 0;
+  s.recs.forEach((x) => { if (x.kind === "in") { if (x.purpose === "fee" || x.purpose === "insurance" || x.purpose === "other") extra += x.amount; else paid += x.amount; } else if (x.kind === "out" && x.purpose === "cashback") cb += x.amount; });
+  return { price, paid, remain: Math.max(0, round2(price - paid)), cb, extra, net: round2(price - cb) };
+}
+function estValue(a, B, L) {
+  if (!B || !a.deprUntil || !isYMD(L.owned) || L.sold || a.deprUntil <= L.owned) return null;
+  const total = daysBetween(L.owned, a.deprUntil), el = Math.min(total, Math.max(0, daysBetween(L.owned, todayStr())));
+  const res = Math.min(a.residual || 0, B.net), val = round2(res + (B.net - res) * (1 - el / total));
+  return { val, dep: round2(val - B.net), until: a.deprUntil };
+}
+function ownLine(a, s) {
+  if (!ownable(a)) return ""; const L = assetLife(a, s); if (!isYMD(L.owned)) return "";
+  const t = durText(ymdDiff(L.owned, L.sold || todayStr()));
+  return L.sold ? `<div class="own-line sold"><i></i>Sold · ${t}</div>` : `<div class="own-line ok"><i></i>Owned · ${t}</div>`;
 }
 function curBox(label, m, key, signed, colored) {
   const codes = [...m.keys()].sort(), lines = codes.map((c) => { const v = m.get(c)[key]; return `<b class="${colored ? plCls(v) : ""}">${esc(signed ? asg(c, v) || afmt(c, 0) : afmt(c, v))}</b>`; });
@@ -901,42 +943,62 @@ const recCount = (a) => state.assetRecords.filter((x) => x.assetId === a.id).len
 const liveAssets = (c) => state.assets.filter((a) => assetCat(a).id === c.id && !a.archived);
 const sb = (cls, label, act, id, locked) => `<button type="button" class="swipe-btn ${cls}${locked ? " locked" : ""}" data-action="${act}" data-id="${esc(id)}">${label}${locked ? " 🔒" : ""}</button>`;
 function renderProperty() {
-  const view = ui.propView, st = new Map(state.assets.map((a) => [a.id, assetStats(a)])), tot = new Map();
+  const view = ui.propView, st = new Map(state.assets.map((a) => [a.id, assetStats(a)])), tot = new Map(), arch = new Map();
   const bucket = (m, c) => { if (!m.has(c)) m.set(c, { inn: 0, principal: 0, profit: 0 }); return m.get(c); };
-  state.assets.forEach((a) => { const s = st.get(a.id), t = bucket(tot, s.code); t.profit += s.profit; if (!a.archived && !assetCat(a).archived) { t.inn += s.inn; t.principal += s.principal; } });
+  const isLive = (a) => !a.archived && !assetCat(a).archived;
+  /* Top totals = active assets only. Archived assets are left out; their realized Profit / Loss is summed on the Archived tab. */
+  state.assets.forEach((a) => { const s = st.get(a.id); if (isLive(a)) { const t = bucket(tot, s.code); t.inn += s.inn; t.principal += s.principal; t.profit += s.profit; } else if (s.recs.length) bucket(arch, s.code).profit += s.profit; });
   [...tot.keys()].forEach((c) => { const t = tot.get(c); if (!t.inn && !t.principal && Math.abs(t.profit) < 0.005) tot.delete(c); });
+  [...arch.keys()].forEach((c) => { if (Math.abs(arch.get(c).profit) < 0.005) arch.delete(c); });
   setSeg("propViewSeg", "view", view);
   $("propKpi").innerHTML = curBox("Invested", tot, "inn", false, false) + curBox("Principal", tot, "principal", false, false) + curBox("Profit", tot, "profit", true, true);
+  const sum = $("propArchSum"), showSum = view === "archived" && arch.size > 0; sum.classList.toggle("hidden", !showSum);
+  sum.innerHTML = showSum ? `<div class="row-hint">Archived result (realized Profit / Loss)</div>` + [...arch.keys()].sort().map((k) => `<div class="arch-line"><span>${esc(k)}</span><b class="${plCls(arch.get(k).profit)}">${esc(asg(k, arch.get(k).profit))}</b></div>`).join("") : "";
   const cats = state.assetCats.slice().sort((a, b) => a.order - b.order), out = [];
   cats.forEach((c) => {
     const all = state.assets.filter((a) => assetCat(a).id === c.id).sort((a, b) => a.order - b.order);
     const rows = view === "active" ? (c.archived ? [] : all.filter((a) => !a.archived)) : (c.archived ? all : all.filter((a) => a.archived));
     if (view === "archived" && !rows.length && !c.archived) return;
     if (view === "active" && c.archived) return;
-    const g = new Map(); all.forEach((a) => { const s = st.get(a.id), t = bucket(g, s.code); t.profit += s.profit; if (!a.archived && !c.archived) t.principal += s.principal; });
-    const gl = [...g.keys()].sort().filter((k) => g.get(k).principal || Math.abs(g.get(k).profit) >= 0.005).map((k) => { const t = g.get(k); return `<div>${esc(afmt(k, t.principal))} · <b class="${plCls(t.profit)}">${esc(asg(k, t.profit) || afmt(k, 0))}</b></div>`; }).join("");
+    const g = new Map(); all.forEach((a) => { if ((view === "active") !== isLive(a)) return; const s = st.get(a.id), t = bucket(g, s.code); t.principal += s.principal; t.profit += s.profit; });
+    const hideZ = c.id === "acat-vehicle", has = (t) => Math.abs(t.profit) >= 0.005;
+    const keys = [...g.keys()].sort().filter((k) => g.get(k).principal || has(g.get(k)));
+    const anyP = !hideZ || keys.some((k) => has(g.get(k)));
+    const gl = keys.map((k) => { const t = g.get(k); return `<div>${esc(afmt(k, t.principal))}${!hideZ || has(t) ? ` · <b class="${plCls(t.profit)}">${esc(asg(k, t.profit) || afmt(k, 0))}</b>` : ""}</div>`; }).join("");
     const live = liveAssets(c).length, open = !!ui.propOpen[view + c.id];
     const act = view === "active" ? sb("edit", "Edit", "cat-edit", c.id) + sb("copy", "Archive", "cat-archive", c.id, live > 0) + sb("delete", "Delete", "cat-delete", c.id, prot() || live > 0)
       : (c.archived ? sb("edit", "Restore", "cat-restore", c.id) + sb("delete", "Delete", "cat-purge", c.id, prot() || all.length > 0) : "");
-    const head = `<div class="swipe-container"><div class="swipe-actions">${act}</div><div class="swipe-content group-head" data-action="prop-toggle" data-id="${esc(c.id)}"><div class="a-main"><span class="a-title">${esc(c.icon)} ${esc(c.name)}</span></div><div class="a-side-inline">${gl ? `<div class="gh-cap">Principal · Profit</div>${gl}` : ""}</div><span class="chev">${open ? "⌄" : "›"}</span></div></div>`;
-    const body = open ? rows.map((a) => { const s = st.get(a.id), p = s.profit, n = recCount(a);
-      const btns = view === "active" ? sb("edit", "Edit", "asset-edit-row", a.id) + sb("copy", "Archive", "asset-archive", a.id, n > 0) + sb("delete", "Delete", "asset-delete-row", a.id, prot() || n > 0)
+    const head = `<div class="swipe-container"><div class="swipe-actions">${act}</div><div class="swipe-content group-head" data-action="prop-toggle" data-id="${esc(c.id)}"><div class="a-main"><span class="a-title">${esc(c.icon)} ${esc(c.name)}</span></div><div class="a-side-inline">${gl ? `<div class="gh-cap">${anyP ? "Principal · Profit" : "Principal"}</div>${gl}` : ""}</div><span class="chev">${open ? "⌄" : "›"}</span></div></div>`;
+    const body = open ? rows.map((a) => { const s = st.get(a.id), p = s.profit, n = recCount(a), L = assetLife(a, s), sold = ownable(a) && !!L.sold, E = estValue(a, buyStats(a, s), L), canArch = n === 0 || sold;
+      const btns = view === "active" ? sb("edit", "Edit", "asset-edit-row", a.id) + sb("copy", "Archive", "asset-archive", a.id, !canArch) + sb("delete", "Delete", "asset-delete-row", a.id, prot() || !canArch)
         : sb("edit", "Restore", "asset-restore", a.id) + sb("delete", "Delete", "asset-purge", a.id, prot() || n > 0);
-      return `<div class="swipe-container"><div class="swipe-actions">${btns}</div><div class="swipe-content asset-row" data-action="open-asset" data-id="${esc(a.id)}"><span class="record-icon" style="background:#F59E0B33">${esc(a.icon)}</span><div class="a-main"><div class="a-title">${esc(a.name)}</div><div class="a-grid"><span>Invest</span><span>${esc(afmt(s.code, s.inn))}</span><span>Principal</span><span>${esc(afmt(s.code, s.principal))}</span></div></div><div class="a-side a-side-col"><small class="cur-chip">${esc(s.code)}</small><b class="${plCls(p)}">${esc(asg(s.code, p) || afmt(s.code, 0))}</b></div></div></div>`; }).join("") : "";
+      const showP = !(c.id === "acat-vehicle" && !sold && Math.abs(p) < 0.005);
+      return `<div class="swipe-container"><div class="swipe-actions">${btns}</div><div class="swipe-content asset-row" data-action="open-asset" data-id="${esc(a.id)}"><span class="record-icon" style="background:#F59E0B33">${esc(a.icon)}</span><div class="a-main"><div class="a-title">${esc(a.name)}</div>${ownLine(a, s)}<div class="a-grid"><span>Invest</span><span>${esc(afmt(s.code, s.inn))}</span><span>Principal</span><span>${esc(afmt(s.code, s.principal))}</span>${E ? `<span>Est. value</span><span>≈ ${esc(afmt(s.code, E.val))}</span>` : ""}</div></div><div class="a-side a-side-col"><small class="cur-chip">${esc(s.code)}</small>${showP ? `<b class="${plCls(p)}">${esc(asg(s.code, p) || afmt(s.code, 0))}</b>` : ""}</div></div></div>`; }).join("") : "";
     out.push(`<div class="panel prop-group">${head}${body}</div>`);
   });
-  $("propList").innerHTML = out.join("") || `<div class="empty-state">${view === "active" ? "No assets yet. Tap ＋ Asset to add one." : "Nothing archived"}</div>`;
+  $("propList").innerHTML = out.join("") || `<div class="empty-state">${view === "active" ? "No assets yet. Tap ＋ to add one." : "Nothing archived"}</div>`;
 }
 const AR_KIND = { in: "INVEST", out: "WITHDRAW", loss: "LOSS" };
 function renderAssetPage() {
   const a = state.assets.find((x) => x.id === ui.assetId); if (!a) return;
-  const s = assetStats(a), c = s.code; $("assetTitle").textContent = `${a.icon} ${a.name}`; setSeg("assetFilterSeg", "filter", ui.assetFilter);
-  $("assetHead").innerHTML = `<span class="record-icon" style="background:#F59E0B33">${esc(a.icon)}</span><div class="a-main"><div class="a-title">${esc(a.name)}</div><div class="a-sub">${esc(assetCat(a).icon)} ${esc(assetCat(a).name)} · ${esc(c)}${a.archived ? " · Archived" : ""}</div></div><button type="button" class="asset-edit-btn" data-action="asset-edit">Edit</button>`;
+  const s = assetStats(a), c = s.code, own = ownable(a), L = assetLife(a, s), sold = own && !!L.sold, B = own ? buyStats(a, s) : null, E = estValue(a, B, L);
+  $("assetTitle").textContent = `${a.icon} ${a.name}`; setSeg("assetFilterSeg", "filter", ui.assetFilter);
+  $("assetHead").innerHTML = `<span class="record-icon" style="background:#F59E0B33">${esc(a.icon)}</span><div class="a-main"><div class="a-title">${esc(a.name)}</div>${ownLine(a, s)}<div class="a-sub">${esc(assetCat(a).icon)} ${esc(assetCat(a).name)} · ${esc(c)}${isYMD(L.owned) && own ? " · since " + esc(fmtDate(L.owned)) : ""}${a.archived ? " · Archived" : ""}</div></div><button type="button" class="asset-edit-btn" data-action="asset-edit">Edit</button>`;
   $("assetKpi").innerHTML = `<div class="kpi"><span class="kpi-label">Invested</span><b>${esc(afmt(c, s.inn))}</b></div><div class="kpi"><span class="kpi-label">Principal</span><b>${esc(afmt(c, s.principal))}</b></div><div class="kpi"><span class="kpi-label">Profit</span><b class="${plCls(s.profit)}">${esc(asg(c, s.profit) || afmt(c, 0))}</b></div>`;
-  const list = s.recs.filter((x) => ui.assetFilter === "all" || x.kind === ui.assetFilter).reverse();
+  const row = (l, v, cls) => `<div class="l"><span>${l}</span><b class="${cls || ""}">${esc(v)}</b></div>`;
+  let own_html = "";
+  if (B) own_html += `<div class="panel pcard">${row("Purchase price", afmt(c, B.price))}<div class="pbar"><i style="width:${Math.min(100, Math.round((B.paid / B.price) * 100))}%"></i></div>${row("Paid", afmt(c, B.paid))}${row("Remaining to pay", afmt(c, B.remain))}${B.cb ? row("Cashback received", "+" + afmt(c, B.cb), "pos") : ""}${B.extra ? row("Fees & other costs", afmt(c, B.extra)) : ""}${row("Net cost (asset value)", afmt(c, B.net))}</div>`;
+  if (E) own_html += `<div class="panel pcard">${row(`Est. value · until ${esc(fmtDate(E.until))}`, "≈ " + afmt(c, E.val))}${row("Est. depreciation", "≈ " + (asg(c, E.dep) || afmt(c, 0)), plCls(E.dep))}</div>`;
+  if (own && !sold && !a.archived && s.recs.length) own_html += `<button type="button" class="button button-secondary sell-btn" data-action="sell-open">💰 Sell</button>`;
+  $("assetOwn").innerHTML = own_html;
+  const present = own ? PURPOSE_ALL.filter((p) => s.recs.some((x) => x.purpose === p[0])) : [];
+  if (ui.assetPurpose && ui.assetPurpose !== "all" && !present.some((p) => p[0] === ui.assetPurpose)) ui.assetPurpose = "all";
+  const pf = ui.assetPurpose || "all", ps = $("assetPurposeSeg"); ps.classList.toggle("hidden", !present.length);
+  ps.innerHTML = present.length ? `<button type="button" class="pchip${pf === "all" ? " on" : ""}" data-action="asset-purpose" data-p="all">All</button>` + present.map((p) => `<button type="button" class="pchip${pf === p[0] ? " on" : ""}" data-action="asset-purpose" data-p="${p[0]}">${p[1]}</button>`).join("") : "";
+  const list = s.recs.filter((x) => (ui.assetFilter === "all" || x.kind === ui.assetFilter) && (pf === "all" || x.purpose === pf)).reverse();
   $("assetRecList").innerHTML = list.map((x) => { const sign = x.kind === "out" ? "+" : x.kind === "loss" ? "−" : "", part = x.kind === "out" ? (x.part === "profit" ? "Profit" : "Principal") : "";
     const btns = sb("edit", "Edit", "asset-rec-edit", x.id) + sb("move", "Move", "asset-rec-move", x.id) + sb("delete", "Delete", "asset-rec-delete", x.id);
-    return `<div class="swipe-container"><div class="swipe-actions">${btns}</div><div class="swipe-content asset-row" data-action="asset-rec-edit" data-id="${esc(x.id)}"><span class="ar-tag ${x.kind}">${AR_KIND[x.kind]}</span><div class="a-main"><div class="a-title">${esc(x.note || (x.kind === "in" ? "Invest" : x.kind === "out" ? "Withdraw" : "Loss"))}</div><div class="a-sub">${esc(fmtDate(x.date))} ${esc(fmtTime(x.time))}</div></div><div class="a-side"><b class="ar-amt ${x.kind}">${sign}${esc(afmt(c, x.amount))}</b>${part ? `<span class="record-tag">${part}</span>` : ""}</div></div></div>`; }).join("") || `<div class="empty-state">No records yet</div>`;
+    return `<div class="swipe-container"><div class="swipe-actions">${btns}</div><div class="swipe-content asset-row" data-action="asset-rec-edit" data-id="${esc(x.id)}"><span class="ar-tag ${x.kind}">${AR_KIND[x.kind]}</span><div class="a-main"><div class="a-title">${esc(x.note || (x.kind === "in" ? "Invest" : x.kind === "out" ? "Withdraw" : "Loss"))}</div><div class="a-sub">${esc(fmtDate(x.date))} ${esc(fmtTime(x.time))}${x.purpose ? ` <span class="record-tag">${esc(purposeLabel(x.purpose))}</span>` : ""}</div></div><div class="a-side"><b class="ar-amt ${x.kind}">${sign}${esc(afmt(c, x.amount))}</b>${part ? `<span class="record-tag">${part}</span>` : ""}</div></div></div>`; }).join("") || `<div class="empty-state">No records yet</div>`;
 }
 /* Property record entry reuses the Ledger calculator form (fm.mode === "asset"); currency is fixed by the asset. */
 function principalLeft(assetId) { const a = state.assets.find((x) => x.id === assetId); return a ? assetStats(a).principal : 0; }
@@ -946,7 +1008,7 @@ function openAssetForm(o = {}) {
   const assetId = ex ? ex.assetId : (o.assetId && state.assets.some((a) => a.id === o.assetId) ? o.assetId : live[0] && live[0].id);
   if (!assetId) return toast("Add an asset first.");
   Object.assign(fm, { catOpen: false, mode: "asset", ex, type: "expense", reimb: false, currency: acode(state.assets.find((a) => a.id === assetId)), catId: null, subId: "", legacy: "", photo: "", refundOf: null, date: ex ? ex.date : todayStr(), time: ex ? ex.time : nowTime(), panel: ex && ex.note ? "note" : "", typeLocked: false,
-    rep: { on: false, kind: "recurring", interval: 1, freq: "monthly", total: "", end: "" }, kind: ex ? ex.kind : "in", part: ex && ex.part ? ex.part : "principal", assetId });
+    rep: { on: false, kind: "recurring", interval: 1, freq: "monthly", total: "", end: "" }, kind: ex ? ex.kind : "in", part: ex && ex.part ? ex.part : "principal", purpose: ex && ex.purpose ? ex.purpose : "", assetId });
   $("formNote").value = ex ? ex.note : ""; $("formName").value = ""; $("formTitle").textContent = ex ? "Edit Property Record" : "Add Property Record";
   $("opPM").textContent = "+/−"; $("opMD").textContent = "×/÷"; $("formError").classList.add("hidden"); calcReset(ex ? ex.amount : 0); renderForm(); openDlg("formDialog");
 }
@@ -956,6 +1018,9 @@ function assetFormSync() {
   $("formPartSeg").classList.toggle("hidden", fm.kind !== "out"); setSeg("formPartSeg", "part", fm.part);
   const a = state.assets.find((x) => x.id === fm.assetId); $("formCatBtn").innerHTML = a ? `<span>${esc(a.icon)}</span><span>${esc(a.name)}</span>` : "Choose asset"; $("formCatBtn").disabled = !!fm.ex;
   $("currencyBtn").disabled = true; $("formSubs").innerHTML = ""; $("formNameRow").classList.add("hidden");
+  const ao = !!a && ownable(a); if (!ao) fm.purpose = "";
+  $("formPurposeRow").classList.toggle("hidden", !ao);
+  if (ao) { const list = PURPOSES.concat(fm.purpose === "settlement" || fm.purpose === "sale" ? [PURPOSE_ALL.find((p) => p[0] === fm.purpose)] : []); $("formPurpose").innerHTML = list.map(([k, l]) => `<button type="button" class="pchip${fm.purpose === k ? " on" : ""}" data-action="purpose-pick" data-p="${k}">${l}</button>`).join(""); }
 }
 function pickAsset() {
   const live = state.assets.filter((a) => !a.archived && !assetCat(a).archived).sort((a, b) => a.order - b.order);
@@ -966,6 +1031,7 @@ function saveAssetRec() {
   if (!a) return formErr("Choose an asset."); if (!(amount > 0)) return formErr("Enter an amount greater than 0."); if (!isYMD(fm.date)) return formErr("Choose a date.");
   const code = acode(a), rec = { ...(ex || {}), id: ex ? ex.id : makeId("ar"), assetId: a.id, kind: fm.kind, amount, currencyCode: code, currencySymbol: symOf(code), exchangeRate: null, baseAmount: null, date: fm.date, time: fm.time || "00:00", note: $("formNote").value.trim().slice(0, 120) };
   if (fm.kind === "out") rec.part = fm.part; else delete rec.part;
+  if (fm.purpose) rec.purpose = fm.purpose; else delete rec.purpose;
   delete rec.rateEst;
   if (!commit(() => { if (ex) state.assetRecords[state.assetRecords.findIndex((x) => x.id === ex.id)] = rec; else state.assetRecords.push(rec); })) return;
   ui.assetId = a.id; closeDlg("formDialog"); renderAll(); toast(ex ? "Record updated" : "Record saved");
@@ -980,16 +1046,26 @@ function openAssetEdit(id) {
   const codes = state.currencies.map((c) => c.code); const cur = ex ? acode(ex) : (codes.includes("USD") ? "USD" : dispCode()); if (!codes.includes(cur)) codes.push(cur);
   $("asCur").innerHTML = codes.map((c) => `<option value="${esc(c)}">${esc(c)}${curOf(c) && curOf(c).name ? " · " + esc(curOf(c).name) : ""}</option>`).join(""); $("asCur").value = cur;
   const locked = !!(ex && recCount(ex)); $("asCat").disabled = locked; $("asCatHint").textContent = locked ? "Category can't change while this asset has records. Move the records to another asset first." : "";
-  $("asName").value = ex ? ex.name : ""; setAssetIcon(ex ? ex.icon : "💼"); $("asError").textContent = ""; $("assetDialogTitle").textContent = ex ? "Edit Asset" : "New Asset"; $("asDelete").classList.toggle("hidden", !ex); openDlg("assetDialog");
+  $("asName").value = ex ? ex.name : ""; setAssetIcon(ex ? ex.icon : "💼");
+  $("asOwned").value = ex ? ex.owned || "" : ""; $("asSold").value = ex ? ex.sold || "" : ""; $("asPrice").value = ex && ex.price ? ex.price : ""; $("asUntil").value = ex ? ex.deprUntil || "" : ""; $("asResidual").value = ex && ex.residual ? ex.residual : ""; asOwnToggle(); $("asError").textContent = ""; $("assetDialogTitle").textContent = ex ? "Edit Asset" : "New Asset"; $("asDelete").classList.toggle("hidden", !ex); openDlg("assetDialog");
 }
+function asOwnToggle() { $("asOwnBox").classList.toggle("hidden", !catOwn(state.assetCats.find((c) => c.id === $("asCat").value))); }
 function pickAssetIcon(cb = setAssetIcon) { showSheet("Choose icon", ASSET_ICONS.map(([ic, n]) => ({ label: `${ic} ${n}`, run: () => cb(ic) }))); }
 function saveAsset() {
   const name = $("asName").value.trim().slice(0, 30), icon = ($("asIcon").value.trim() || "💼").slice(0, 4), catId = $("asCat").value, cur = $("asCur").value;
   if (!name) { $("asError").textContent = "Enter a name."; return; }
+  const ownBox = !$("asOwnBox").classList.contains("hidden"), ov = { owned: "", sold: "", price: 0, deprUntil: "", residual: 0 };
+  if (ownBox) {
+    ov.owned = $("asOwned").value; ov.sold = $("asSold").value; ov.deprUntil = $("asUntil").value; ov.price = round2(Math.max(0, toNum($("asPrice").value) || 0)); ov.residual = round2(Math.max(0, toNum($("asResidual").value) || 0));
+    if ((ov.owned && !isYMD(ov.owned)) || (ov.sold && !isYMD(ov.sold)) || (ov.deprUntil && !isYMD(ov.deprUntil))) { $("asError").textContent = "Check the dates."; return; }
+    if (ov.owned && ov.sold && ov.sold < ov.owned) { $("asError").textContent = "Sold date can't be before the owned date."; return; }
+    if (ov.deprUntil && ov.owned && ov.deprUntil <= ov.owned) { $("asError").textContent = "Depreciate-until must be after the owned date."; return; }
+    if (ov.price && ov.residual > ov.price) { $("asError").textContent = "Residual value can't exceed the purchase price."; return; }
+  }
   const ok = commit(() => {
-    if (asForm.id) { const a = state.assets.find((x) => x.id === asForm.id); if (a) { a.name = name; a.icon = icon; a.catId = catId;
+    if (asForm.id) { const a = state.assets.find((x) => x.id === asForm.id); if (a) { a.name = name; a.icon = icon; a.catId = catId; if (ownBox) Object.assign(a, ov);
       if (acode(a) !== cur) { a.currency = cur; state.assetRecords.forEach((x) => { if (x.assetId === a.id) { x.currencyCode = cur; x.currencySymbol = symOf(cur); x.exchangeRate = null; x.baseAmount = null; } }); } else a.currency = cur; } }
-    else { const a = { id: makeId("as"), name, icon, catId, currency: cur, order: state.assets.length, archived: false }; state.assets.push(a); ui.assetId = a.id; ui.propOpen["active" + catId] = true; }
+    else { const a = { id: makeId("as"), name, icon, catId, currency: cur, order: state.assets.length, archived: false, ...(ownBox ? ov : {}) }; state.assets.push(a); ui.assetId = a.id; ui.propOpen["active" + catId] = true; }
   });
   if (ok) { closeDlg("assetDialog"); renderAll(); }
 }
@@ -1000,7 +1076,7 @@ function assetGuard(a, what) { const n = recCount(a); if (n) { toast(`"${a.name}
 function archiveAsset(id, isDelete) {
   const a = state.assets.find((x) => x.id === id); if (!a) return false;
   if (isDelete && prot()) return lockedMsg();
-  if (!assetGuard(a, isDelete ? "deleted" : "archived")) return false;
+  if (!isSoldAsset(a) && !assetGuard(a, isDelete ? "deleted" : "archived")) return false;
   const ok = commitU(isDelete ? `"${a.name}" deleted · moved to Archived` : `"${a.name}" archived`, () => { state.assets.find((x) => x.id === id).archived = true; });
   if (ok && isDelete && ui.pages.includes("asset") && ui.assetId === id) goBack();
   return ok;
@@ -1024,6 +1100,36 @@ function purgeCat(id) {
   if (n) return toast(`"${c.name}" still has ${n} asset${n > 1 ? "s" : ""} (archived ones count). Delete ${n > 1 ? "them" : "it"} from Archived first.`, 4800);
   commitU(`"${c.name}" permanently deleted`, () => { state.assetCats = state.assetCats.filter((x) => x.id !== id); });
 }
+/* Sell: settles any unpaid purchase balance from the sale, withdraws the proceeds and books the rest as a Loss (or Profit). Result = sale price − net cost. */
+const sellS = { id: null };
+function sellCalc() {
+  const a = state.assets.find((x) => x.id === sellS.id); if (!a) return null;
+  const s = assetStats(a), B = buyStats(a, s), sale = round2(Math.max(0, toNum($("sellPrice").value) || 0)), settle = B ? B.remain : 0, basis = round2(s.principal + settle);
+  return { a, s, B, sale, settle, basis, result: round2(sale - basis), short: Math.max(0, round2(settle - sale)) };
+}
+function sellRender() {
+  const q = sellCalc(); if (!q) return; const c = q.s.code, row = (l, v, cls) => `<div class="l"><span>${l}</span><b class="${cls || ""}">${esc(v)}</b></div>`;
+  $("sellInfo").innerHTML = row("Net cost", afmt(c, q.basis)) + row("Sale price", afmt(c, q.sale)) + row("Result", q.sale > 0 ? asg(c, q.result) || afmt(c, 0) : "—", q.sale > 0 ? plCls(q.result) : "")
+    + (q.settle > 0.004 ? `<p class="row-hint">The unpaid ${esc(afmt(c, q.settle))} is settled from the sale${q.short > 0.004 ? `; you cover the ${esc(afmt(c, q.short))} shortfall` : ""}. It is recorded as a Settlement Invest.</p>` : "");
+}
+function openSell() {
+  const a = state.assets.find((x) => x.id === ui.assetId); if (!a) return; sellS.id = a.id;
+  $("sellTitle").textContent = `Sell · ${a.name}`; $("sellPrice").value = ""; $("sellDate").value = todayStr(); $("sellError").textContent = ""; sellRender(); openDlg("sellDialog");
+}
+function saveSell() {
+  const q = sellCalc(); if (!q) return; const { a, s, sale, settle, basis } = q, date = $("sellDate").value, code = s.code, time = nowTime();
+  if (!(sale > 0)) { $("sellError").textContent = "Enter the sale price."; return; }
+  if (!isYMD(date)) { $("sellError").textContent = "Choose the sale date."; return; }
+  const L = assetLife(a, s); if (L.owned && date < L.owned) { $("sellError").textContent = "Sale date can't be before the owned date."; return; }
+  const ok = commitU(`"${a.name}" sold`, () => {
+    const mk = (kind, amount, part, note, purpose) => { const r = { id: makeId("ar"), assetId: a.id, kind, amount: round2(amount), currencyCode: code, currencySymbol: symOf(code), exchangeRate: null, baseAmount: null, date, time, note, purpose }; if (kind === "out") r.part = part; state.assetRecords.push(r); };
+    if (settle > 0.004) mk("in", settle, null, "Loan settlement", "settlement");
+    if (sale >= basis) { if (basis > 0.004) mk("out", basis, "principal", "Sold", "sale"); if (sale - basis > 0.004) mk("out", sale - basis, "profit", "Sold · gain", "sale"); }
+    else { mk("out", sale, "principal", "Sold", "sale"); mk("loss", basis - sale, null, "Loss on sale", "sale"); }
+    state.assets.find((x) => x.id === a.id).sold = date;
+  });
+  if (ok) { closeDlg("sellDialog"); renderAll(); }
+}
 function moveAssetRec(id) {
   const x = state.assetRecords.find((r) => r.id === id); if (!x) return;
   const others = state.assets.filter((b) => b.id !== x.assetId && !b.archived && !assetCat(b).archived).sort((a, b) => a.order - b.order);
@@ -1037,15 +1143,15 @@ const acForm = { id: null };
 function setCatIcon(ic) { $("acIcon").value = ic; $("acIconBtn").textContent = ic; }
 function openAssetCatEdit(id) {
   const c = id ? state.assetCats.find((x) => x.id === id) : null; acForm.id = c ? c.id : null;
-  $("acName").value = c ? c.name : ""; setCatIcon(c ? c.icon : "📁"); $("acError").textContent = ""; $("acTitle").textContent = c ? "Edit Category" : "New Category"; openDlg("assetCatDialog");
+  $("acName").value = c ? c.name : ""; $("acOwn").checked = c ? catOwn(c) : false; setCatIcon(c ? c.icon : "📁"); $("acError").textContent = ""; $("acTitle").textContent = c ? "Edit Category" : "New Category"; openDlg("assetCatDialog");
 }
 function saveAssetCat() {
   const name = $("acName").value.trim().slice(0, 30), icon = ($("acIcon").value.trim() || "📁").slice(0, 4);
   if (!name) { $("acError").textContent = "Enter a name."; return; }
   if (state.assetCats.some((c) => c.id !== acForm.id && c.name.toLowerCase() === name.toLowerCase())) { $("acError").textContent = "A category with this name already exists."; return; }
   const ok = commit(() => {
-    if (acForm.id) { const c = state.assetCats.find((x) => x.id === acForm.id); if (c) { c.name = name; c.icon = icon; } }
-    else { const c = { id: makeId("acat"), name, icon, order: Math.max(-1, ...state.assetCats.map((x) => x.order)) + 1, archived: false }; state.assetCats.push(c); ui.propOpen["active" + c.id] = true; }
+    if (acForm.id) { const c = state.assetCats.find((x) => x.id === acForm.id); if (c) { c.name = name; c.icon = icon; c.own = $("acOwn").checked; } }
+    else { const c = { id: makeId("acat"), name, icon, order: Math.max(-1, ...state.assetCats.map((x) => x.order)) + 1, archived: false, own: $("acOwn").checked }; state.assetCats.push(c); ui.propOpen["active" + c.id] = true; }
   });
   if (ok) { closeDlg("assetCatDialog"); renderAll(); }
 }
@@ -1101,7 +1207,7 @@ function renderForm() {
     assetFormSync(); ["toolPhoto", "toolRepeat"].forEach((i) => $(i).classList.add("hidden")); $("toolDate").classList.remove("hidden"); $("toolNote").classList.toggle("on", !!$("formNote").value.trim());
     $("toolInfo").textContent = `${fmtDate(fm.date)} ${fmtTime(fm.time)}`; $("notePanel").classList.toggle("hidden", fm.panel !== "note"); $("photoPanel").classList.add("hidden"); $("repeatPanel").classList.add("hidden"); return updateNumpad();
   }
-  $("formPartSeg").classList.add("hidden"); $("currencyBtn").disabled = false;
+  $("formPartSeg").classList.add("hidden"); $("formPurposeRow").classList.add("hidden"); $("currencyBtn").disabled = false;
   const isRec = fm.mode === "record", isTpl = fm.mode === "template", isRule = fm.mode === "rule", rp = fm.rep, ex = fm.ex;
   $("formNameRow").classList.toggle("hidden", !isTpl); const pbMode = isRec && (!!fm.refundOf || !!(ex && ex.isRefund));
   $("formTypeSeg").innerHTML = pbMode ? '<button type="button" class="segment" data-type="refund">Refund</button><button type="button" class="segment" data-type="reimb">Reimburse</button>' : '<button type="button" class="segment" data-type="expense">Expense</button><button type="button" class="segment" data-type="income">Income</button>';
@@ -1481,7 +1587,7 @@ const A = {
   "toggle-accordion": (el) => { const a = el.closest(".accordion"), was = a.classList.contains("open"); a.classList.toggle("open", !was); el.setAttribute("aria-expanded", String(!was)); },
   "toggle-swatches": (el) => { const g = $(el.dataset.target); g.classList.toggle("hidden"); el.setAttribute("aria-expanded", String(!g.classList.contains("hidden"))); },
   "open-page": (el) => openPage(el.dataset.page),
-  "goto-settings": () => setTab("settings"), "asset-add": () => openAssetEdit(null), "open-asset": (el) => { ui.assetId = el.dataset.id; ui.assetFilter = "all"; showPage("asset"); renderAll(); },
+  "goto-settings": () => setTab("settings"), "asset-add": () => openAssetEdit(null), "prop-plus": () => showSheet("Add", [{ label: "📁  New Category", run: () => openAssetCatEdit(null) }, { label: "💼  New Asset", run: () => openAssetEdit(null) }]), "sell-open": () => openSell(), "sell-save": () => saveSell(), "asset-purpose": (el) => { ui.assetPurpose = el.dataset.p; renderAssetPage(); }, "purpose-pick": (el) => { fm.purpose = fm.purpose === el.dataset.p ? "" : el.dataset.p; renderForm(); }, "open-asset": (el) => { ui.assetId = el.dataset.id; ui.assetFilter = "all"; ui.assetPurpose = "all"; showPage("asset"); renderAll(); },
   "asset-edit": () => openAssetEdit(ui.assetId), "asset-edit-row": (el) => { closeSwipes(); openAssetEdit(el.dataset.id); }, "asset-save": () => saveAsset(),
   "asset-delete": () => { const id = asForm.id; if (archiveAsset(id, true)) closeDlg("assetDialog"); }, "asset-delete-row": (el) => { closeSwipes(); archiveAsset(el.dataset.id, true); },
   "asset-archive": (el) => { closeSwipes(); archiveAsset(el.dataset.id, false); }, "asset-purge": (el) => { closeSwipes(); purgeAsset(el.dataset.id); },
@@ -1657,6 +1763,7 @@ function wire() {
   $("bioToggle").addEventListener("change", (e) => { if (e.target.checked) bioEnroll(); else { commit(() => { state.settings.lock.bio = ""; }); renderAll(); } });
   $("lockToggle").addEventListener("change", (e) => { if (e.target.checked) showLock("set1", "Create a 4-digit PIN"); else showLock("verify", "Enter PIN to turn off", () => { commit(() => { state.settings.lock = { enabled: false, salt: "", hash: "", recSalt: "", recHash: "" }; }); renderAll(); toast("App Lock off"); }); });
   const bi = $("budgetInput"); bi.addEventListener("change", () => endBudget(true)); bi.addEventListener("blur", () => endBudget(true)); bi.addEventListener("keydown", (e) => { if (e.key === "Enter") bi.blur(); else if (e.key === "Escape") endBudget(false); });
+  $("asCat").addEventListener("change", asOwnToggle); $("sellPrice").addEventListener("input", sellRender);
   $("formNote").addEventListener("input", () => $("toolNote").classList.toggle("on", !!$("formNote").value.trim()));
   $("repeatInterval").addEventListener("input", (e) => { fm.rep.interval = e.target.value; }); $("repeatFreq").addEventListener("change", (e) => { fm.rep.freq = e.target.value; });
   $("repeatTotal").addEventListener("input", (e) => { fm.rep.total = e.target.value; });
